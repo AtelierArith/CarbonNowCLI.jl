@@ -12,11 +12,11 @@ function open_in_default_browser(url::AbstractString)::Bool
         if Sys.isapple()
             Base.run(`open $url`)
             true
-        elseif Sys.iswindows() || detectwsl()
-            Base.run(`powershell.exe Start "'$url'"`)
+        elseif Sys.iswindows() || (Sys.islinux() && haskey(ENV, "WSL_DISTRO_NAME"))
+            Base.run(`rundll32.exe url.dll,FileProtocolHandler $url`)
             true
         elseif Sys.islinux()
-            Base.run(`xdg-open $url`, devnull, devnull, devnull)
+            Base.run(`xdg-open $url`)
             true
         else
             false
@@ -38,10 +38,10 @@ function generate_carbon_url(;
 )
     query_params = [
         "bg=" * escapeuri(bg),
-        "t=$theme",
-        "wt=$window_theme",
-        "l=$language",
-        "fm=$font_family",
+        "t=" * escapeuri(theme),
+        "wt=" * escapeuri(window_theme),
+        "l=" * escapeuri(language),
+        "fm=" * escapeuri(font_family),
         "fs=$font_size",
         "ln=$(line_numbers ? "true" : "false")",
         "code=" * escapeuri(code),
@@ -55,30 +55,29 @@ function generate_carbon_url(;
     return url
 end
 
-Base.@ccallable function main()::Cint
-    println(Core.stdout, ARGS)
-    if length(ARGS) == 0
-        # For juliac case
-        filename = "main.jl"
-    elseif length(ARGS) != 1
-        println("Usage: julia main.jl <path/to/file.jl>")
-        exit()
-    else
-        filename = ARGS[1]
+function run_cli(args, open_url = open_in_default_browser)
+    if length(args) > 1
+        println(stderr, "Usage: julia --project main.jl [path/to/file]")
+        return 2
     end
-
+    filename = isempty(args) ? "main.jl" : only(args)
+    if !isfile(filename)
+        println(stderr, "File not found: ", filename)
+        return 1
+    end
     code_snippet = join(readlines(filename), '\n')
-    language = last(splitext(filename)) == ".jl" ? "julia" : 
-               last(splitext(filename)) == ".toml" ? "toml" :
-               last(splitext(filename)) == ".md" ? "markdown" : "auto"
+    extension = lowercase(last(splitext(filename)))
+    language = get(Dict(".jl" => "julia", ".toml" => "toml", ".md" => "markdown"), extension, "auto")
+    url = generate_carbon_url(language = language, line_numbers = true, code = code_snippet)
+    if !open_url(url)
+        println(stderr, "Could not open the default browser.")
+        return 1
+    end
+    return 0
+end
 
-    url = generate_carbon_url(
-        theme = "monokai",
-        language = language,
-        line_numbers = true,
-        code = code_snippet,
-    )
-    open_in_default_browser(url)
+Base.@ccallable function main()::Cint
+    return run_cli(ARGS)
 end
 
 end # module CarbonNowCLI
