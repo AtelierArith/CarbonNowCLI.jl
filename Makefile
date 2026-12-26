@@ -50,7 +50,7 @@ $(OUTPUT_EXE): main.jl setup
 
 # Run the executable
 run: $(OUTPUT_EXE)
-	./$(OUTPUT_EXE))
+	./$(OUTPUT_EXE)
 
 # Clean up generated files
 clean:
